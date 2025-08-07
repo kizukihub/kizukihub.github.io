@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KizukiHub - アプリケーション</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Applied Inter font and updated body styles */
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            min-height: 100vh;
+            padding: 1rem;
+            /* Changed background to bg-gray-50 to match index.html */
+            background-color: #f9fafb;
+        }
+        .app-main-container {
+            width: 100%;
+            max-width: 1280px;
+            height: calc(100vh - 2rem);
+            background-color: #ffffff;
+            /* Using Tailwind's rounded-3xl which is 1.5rem */
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .music-sheet-container {
+            cursor: crosshair;
+        }
+        .page-wrapper {
+            position: relative;
+            margin-bottom: 8px;
+        }
+        .anchor {
+            position: absolute;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            font-size: 14px;
+            font-weight: bold;
+            color: white;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            transition: all 0.2s ease;
+            transform: translate(-50%, -50%);
+            border: 2px solid white;
+            z-index: 20;
+        }
+        .anchor:hover {
+            transform: translate(-50%, -50%) scale(1.15);
+        }
+        .toast-message {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgba(0, 0, 0, 0.75);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 9999px;
+            font-size: 14px;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+            pointer-events: none;
+        }
+        .page-wrapper canvas {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 999;
+        }
+        .modal-content {
+            background: white;
+            padding: 24px;
+            /* Matched rounding */
+            border-radius: 1rem;
+            width: 90%;
+            max-width: 450px;
+            box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+        }
+        #anchor-tooltip {
+            position: fixed;
+            background-color: #1f2937;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            z-index: 1001;
+            pointer-events: none;
+            transform: translate(-50%, -120%);
+        }
+        #yt-player-container {
+            height: 120px;
+            margin-bottom: 1rem;
+        }
+        #yt-player {
+            width: 100%;
+            height: 100%;
+        }
+
+        @media (min-width: 768px) {
+            #library-screen {
+                max-width: 768px;
+                margin: auto;
+            }
+            #practice-screen main {
+                flex-direction: row;
+            }
+            .practice-sidebar {
+                border-top: none;
+                border-left: 1px solid #e5e7eb;
+                box-shadow: none;
+                padding-left: 1.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-main-container">
+        <div id="library-screen" class="flex flex-col flex-grow h-full p-4">
+            <header class="p-4 bg-white flex items-center justify-center space-x-3">
+                <img src="kizukihub.png" alt="KizukiHub Logo" class="h-8 w-auto">
+                <h1 class="text-3xl font-bold text-gray-800">ライブラリ</h1>
+            </header>
+            <main class="flex-grow p-4 overflow-y-auto">
+                <p class="text-sm text-center text-gray-500 mb-4">保存した楽譜パッケージがここに表示されます。</p>
+                <ul id="song-list" class="space-y-3"></ul>
+            </main>
+            <footer class="p-4 flex-shrink-0 space-y-3">
+                <label for="pdf-upload" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all transform hover:scale-105 cursor-pointer text-center block">
+                    <i class="fas fa-file-pdf mr-2"></i>新しい楽譜を追加 (PDF)
+                </label>
+                <input type="file" id="pdf-upload" class="hidden" accept="application/pdf">
+                <label for="package-import-input" class="w-full bg-purple-500 hover:bg-purple-600 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all transform hover:scale-105 cursor-pointer text-center block">
+                    <i class="fas fa-box-open mr-2"></i>パッケージをインポート (.masj)
+                </label>
+                <input type="file" id="package-import-input" class="hidden" accept=".masj">
+                <input type="file" id="audio-upload" class="hidden" accept="audio/wav, audio/mpeg, audio/mp3">
+                <input type="file" id="anchor-import-input" class="hidden" accept=".json,.music-anchor">
+            </footer>
+        </div>
+
+        <div id="practice-screen" class="hidden flex-col flex-grow h-full">
+            <header class="flex items-center justify-between p-3 border-b border-gray-200 bg-white flex-shrink-0">
+                <button id="back-to-library" class="text-blue-600 hover:text-blue-700 font-semibold"><i class="fas fa-chevron-left mr-1"></i> ライブラリ</button>
+                <h2 id="song-title" class="text-lg font-bold text-gray-800 truncate px-2"></h2>
+                <div class="flex items-center space-x-2">
+                    <button id="import-anchors-btn" title="アンカーをインポート (.json)" class="text-gray-500 hover:text-blue-600 w-10 h-10 rounded-full hover:bg-gray-100 transition"><i class="fas fa-file-import"></i></button>
+                    <button id="export-options-btn" title="エクスポート" class="text-gray-500 hover:text-blue-600 w-10 h-10 rounded-full hover:bg-gray-100 transition"><i class="fas fa-file-export"></i></button>
+                </div>
+            </header>
+
+            <main class="flex-grow overflow-hidden flex flex-col md:flex-row bg-gray-50">
+                <div class="flex-grow overflow-auto p-2" id="sheet-music-scroller">
+                    <div id="music-sheet-container" class="music-sheet-container p-2 md:p-4 bg-white rounded-xl shadow-inner">
+                    </div>
+                </div>
+
+                <div class="practice-sidebar md:w-1/4 lg:w-1/5 bg-white p-3 border-t-2 md:border-t-0 md:border-l-2 border-gray-200 flex flex-col flex-shrink-0">
+                    <div id="yt-player-container" class="hidden mb-4 rounded-lg overflow-hidden">
+                        <div id="yt-player"></div>
+                    </div>
+                    <div class="w-full flex-grow flex flex-col">
+                        <label class="text-xs text-gray-500 mb-1">音声トラック (アンカー追加対象: <span id="active-track-name" class="font-bold text-blue-600"></span>)</label>
+                        <ul id="track-list" class="space-y-1 flex-grow overflow-y-auto border rounded-lg p-1 mt-1 mb-2 bg-gray-50/50"></ul>
+                        <button id="add-track-btn" class="w-full text-sm bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold py-2 px-2 rounded-lg flex-shrink-0 transition-colors">
+                            <i class="fas fa-plus mr-1"></i> 新規トラックを追加
+                        </button>
+                    </div>
+                </div>
+            </main>
+
+            <footer class="bg-white p-3 border-t-2 border-gray-200 shadow-inner flex flex-col flex-shrink-0">
+                <div class="flex items-center mb-2">
+                    <span id="current-time" class="text-xs text-gray-600 font-mono">00:00</span>
+                    <input type="range" id="seek-bar" value="0" class="w-full mx-3 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer range-thumb-blue">
+                    <span id="total-time" class="text-xs text-gray-600 font-mono">00:00</span>
+                </div>
+                <div class="flex items-center justify-center space-x-4">
+                     <button id="show-anchors-btn" class="text-gray-500 hover:text-blue-600 text-2xl w-14 h-14 flex items-center justify-center rounded-full hover:bg-gray-100 transition">
+                        <i class="fas fa-list-ul"></i>
+                    </button>
+                    <button id="play-pause-btn" class="bg-blue-600 hover:bg-blue-700 text-white text-3xl w-16 h-16 flex items-center justify-center rounded-full shadow-lg transform hover:scale-110 transition"><i class="fas fa-play"></i></button>
+                    <div class="w-14 h-14"></div> </div>
+                <audio id="audio-player" class="hidden"></audio>
+            </footer>
+        </div>
+
+        <div id="add-track-modal" class="modal-overlay hidden">
+            <div class="modal-content">
+                <h3 class="text-xl font-bold mb-4">新規トラックを追加</h3>
+                <div class="space-y-4">
+                    <label for="audio-upload" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all transform hover:scale-105 cursor-pointer text-center block">
+                        <i class="fas fa-file-audio mr-2"></i>音声ファイルをアップロード
+                    </label>
+                    <div class="relative flex py-1 items-center">
+                        <div class="flex-grow border-t border-gray-200"></div><span class="flex-shrink mx-4 text-gray-400 text-sm">または</span><div class="flex-grow border-t border-gray-200"></div>
+                    </div>
+                    <div>
+                        <input type="text" id="youtube-url-input-modal" placeholder="YouTube動画のURLを貼り付け" class="w-full border-2 border-gray-300 p-3 rounded-lg mb-2 focus:ring-red-500 focus:border-red-500">
+                        <button id="add-youtube-track-btn" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all transform hover:scale-105">
+                            <i class="fab fa-youtube mr-2"></i>YouTube動画を追加
+                        </button>
+                    </div>
+                </div>
+                <button id="cancel-add-track-btn" class="w-full mt-6 text-sm text-gray-600 hover:text-gray-900 font-semibold">キャンセル</button>
+            </div>
+        </div>
+        <div id="anchor-list-modal" class="modal-overlay hidden">
+            <div class="modal-content">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-xl font-bold">アンカーリスト</h3>
+                    <button id="close-anchor-list-btn" class="text-gray-400 hover:text-gray-800 text-2xl">&times;</button>
+                </div>
+                <ul id="anchor-list-items" class="space-y-2 max-h-64 overflow-y-auto"></ul>
+            </div>
+        </div>
+        <div id="delete-modal" class="modal-overlay hidden">
+            <div class="modal-content text-center">
+                <h3 class="text-xl font-bold mb-2">曲の削除</h3>
+                <p id="delete-confirm-text" class="text-gray-600 mb-6"></p>
+                <div class="flex justify-center space-x-3">
+                    <button id="cancel-delete-btn" class="px-6 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold rounded-lg transition-colors">キャンセル</button>
+                    <button id="confirm-delete-btn" class="px-6 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg transition-colors">削除</button>
+                </div>
+            </div>
+        </div>
+        <div id="delete-track-modal" class="modal-overlay hidden">
+             <div class="modal-content text-center">
+                <h3 class="text-xl font-bold mb-2">トラックの削除</h3>
+                <p id="delete-track-confirm-text" class="text-gray-600 mb-6"></p>
+                <div class="flex justify-center space-x-3">
+                    <button id="cancel-delete-track-btn" class="px-6 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold rounded-lg transition-colors">キャンセル</button>
+                    <button id="confirm-delete-track-btn" class="px-6 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg transition-colors">削除</button>
+                </div>
+            </div>
+        </div>
+        <div id="import-options-modal" class="modal-overlay hidden">
+            <div class="modal-content">
+                <h3 class="text-xl font-bold mb-2">アンカーの取り込み</h3>
+                <p id="import-options-text" class="text-gray-600 mb-4"></p>
+                <div class="flex flex-col space-y-3">
+                    <button id="import-merge-btn" class="w-full px-4 py-3 bg-blue-600 text-white font-bold rounded-xl shadow-md hover:bg-blue-700 transition-all transform hover:scale-105">マージ (既存のアンカーに追加)</button>
+                    <button id="import-replace-btn" class="w-full px-4 py-3 bg-orange-500 text-white font-bold rounded-xl shadow-md hover:bg-orange-600 transition-all transform hover:scale-105">置き換え (既存のアンカーを全て削除)</button>
+                    <button id="import-cancel-btn" class="w-full mt-4 text-sm text-gray-600 font-semibold">キャンセル</button>
+                </div>
+            </div>
+        </div>
+        <div id="anchor-modal" class="modal-overlay hidden">
+            <div class="modal-content">
+                <h3 id="modal-title" class="text-xl font-bold mb-4">アンカー情報を入力</h3>
+                <label for="time-input" class="text-sm font-bold text-gray-700">開始時間 (mm:ss)</label>
+                <input type="text" id="time-input" placeholder="1:23" class="w-full border-2 border-gray-300 p-2 rounded-lg mb-4 text-center text-lg font-mono">
+                <label for="comment-input" class="text-sm font-bold text-gray-700">コメント (任意)</label>
+                <input type="text" id="comment-input" placeholder="サビ入り" class="w-full border-2 border-gray-300 p-2 rounded-lg mb-4">
+                <div class="flex justify-between">
+                    <button id="delete-anchor-btn" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg transition-colors">削除</button>
+                    <div class="space-x-2">
+                        <button id="cancel-anchor-btn" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold rounded-lg transition-colors">キャンセル</button>
+                        <button id="save-anchor-btn" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-colors">保存</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="export-options-modal" class="modal-overlay hidden">
+            <div class="modal-content">
+                <h3 class="text-xl font-bold mb-4">エクスポートオプションを選択</h3>
+                <div class="flex flex-col space-y-4">
+                    <button id="export-anchors-only-btn" class="w-full px-4 py-3 bg-blue-600 text-white font-bold rounded-xl shadow-md hover:bg-blue-700 transition-all transform hover:scale-105">
+                        <i class="fas fa-file-export mr-2"></i>アンカー情報のみ (.json)
+                    </button>
+                    <button id="export-package-btn" class="w-full px-4 py-3 bg-green-500 text-white font-bold rounded-xl shadow-md hover:bg-green-600 transition-all transform hover:scale-105">
+                        <i class="fas fa-box mr-2"></i>パッケージとして保存 (.masj)
+                    </button>
+                </div>
+                <button id="cancel-export-options-btn" class="w-full mt-6 text-sm text-gray-600 font-semibold hover:text-gray-900">キャンセル</button>
+            </div>
+        </div>
+
+        <div id="toast" class="toast-message"></div>
+        <div id="anchor-tooltip" class="hidden"></div>
+    </div>
+    <script>
+    // --- YouTube Player APIの準備 ---
+    var tag = document.createElement('script');
+    tag.src = "https://www.youtube.com/iframe_api";
+    var firstScriptTag = document.getElementsByTagName('script')[0];
+    firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+    let ytPlayer;
+    let isYtPlayerReady = false;
+    let timeUpdater;
+    let playerDomElements = {};
+    let seekOnReady = null;
+    function onYouTubeIframeAPIReady() {
+        ytPlayer = new YT.Player('yt-player', {
+            height: '100%', width: '100%',
+            playerVars: { 'playsinline': 1, 'controls': 0, 'disablekb': 1, 'origin': window.location.origin },
+            events: { 'onReady': onPlayerReady, 'onStateChange': onPlayerStateChange }
+        });
+    }
+    function onPlayerReady(event) { isYtPlayerReady = true; }
+    function onPlayerStateChange(event) {
+        const playerState = event.data;
+        if (playerState === YT.PlayerState.CUED) {
+            playerDomElements.playPauseBtn.disabled = false;
+            playerDomElements.seekBar.disabled = false;
+            const duration = ytPlayer.getDuration();
+            playerDomElements.totalTimeEl.textContent = formatTime(duration);
+            playerDomElements.seekBar.max = duration;
+            playerDomElements.renderAllAnchors();
+            if (seekOnReady) {
+                ytPlayer.seekTo(seekOnReady.time, true);
+                ytPlayer.playVideo();
+                seekOnReady = null;
+            }
+        }
+        if (playerState === YT.PlayerState.PLAYING) {
+            playerDomElements.playPauseBtn.innerHTML = '<i class="fas fa-pause"></i>';
+            timeUpdater = setInterval(playerDomElements.updateTime, 250);
+        } else {
+            playerDomElements.playPauseBtn.innerHTML = '<i class="fas fa-play"></i>';
+            clearInterval(timeUpdater);
+        }
+        playerDomElements.renderTrackList();
+    }
+    function formatTime(seconds) {
+        if (isNaN(seconds) || seconds === null) return '00:00';
+        const min = Math.floor(seconds / 60);
+        const sec = Math.floor(seconds % 60);
+        return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    }
+    async function sha256(buffer) {
+        const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        return hashHex;
+    }
+
+    async function fileToBase64(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = error => reject(error);
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function base64ToFile(base64Data, filename, mimeType) {
+        const base64 = base64Data.split(',')[1];
+        const byteCharacters = atob(base64);
+        const byteNumbers = new Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+            byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        const blob = new Blob([byteArray], { type: mimeType });
+        return new File([blob], filename, { type: mimeType });
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.worker.min.js';
+        const libraryScreen = document.getElementById('library-screen');
+        const practiceScreen = document.getElementById('practice-screen');
+        const songList = document.getElementById('song-list');
+        const backToLibraryBtn = document.getElementById('back-to-library');
+        const songTitle = document.getElementById('song-title');
+        const musicSheetContainer = document.getElementById('music-sheet-container');
+        const pdfUploadInput = document.getElementById('pdf-upload');
+        const audioUploadInput = document.getElementById('audio-upload');
+        const playPauseBtn = document.getElementById('play-pause-btn');
+        const audioPlayer = document.getElementById('audio-player');
+        const seekBar = document.getElementById('seek-bar');
+        const currentTimeEl = document.getElementById('current-time');
+        const totalTimeEl = document.getElementById('total-time');
+        const trackList = document.getElementById('track-list');
+        const addTrackBtn = document.getElementById('add-track-btn');
+        const activeTrackNameEl = document.getElementById('active-track-name');
+        const toast = document.getElementById('toast');
+        const anchorModal = document.getElementById('anchor-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const timeInput = document.getElementById('time-input');
+        const commentInput = document.getElementById('comment-input');
+        const saveAnchorBtn = document.getElementById('save-anchor-btn');
+        const cancelAnchorBtn = document.getElementById('cancel-anchor-btn');
+        const deleteAnchorBtn = document.getElementById('delete-anchor-btn');
+        const anchorTooltip = document.getElementById('anchor-tooltip');
+        const showAnchorsBtn = document.getElementById('show-anchors-btn');
+        const anchorListModal = document.getElementById('anchor-list-modal');
+        const closeAnchorListBtn = document.getElementById('close-anchor-list-btn');
+        const anchorListItems = document.getElementById('anchor-list-items');
+        const deleteModal = document.getElementById('delete-modal');
+        const deleteConfirmText = document.getElementById('delete-confirm-text');
+        const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+        const cancelDeleteBtn = document.getElementById('cancel-delete-btn');
+        const addTrackModal = document.getElementById('add-track-modal');
+        const youtubeUrlInputModal = document.getElementById('youtube-url-input-modal');
+        const addYoutubeTrackBtn = document.getElementById('add-youtube-track-btn');
+        const cancelAddTrackBtn = document.getElementById('cancel-add-track-btn');
+        const ytPlayerContainer = document.getElementById('yt-player-container');
+        const deleteTrackModal = document.getElementById('delete-track-modal');
+        const deleteTrackConfirmText = document.getElementById('delete-track-confirm-text');
+        const confirmDeleteTrackBtn = document.getElementById('confirm-delete-track-btn');
+        const cancelDeleteTrackBtn = document.getElementById('cancel-delete-track-btn');
+        const importAnchorsBtn = document.getElementById('import-anchors-btn'); 
+        const exportOptionsBtn = document.getElementById('export-options-btn'); 
+        const packageImportInput = document.getElementById('package-import-input'); 
+        const importOptionsModal = document.getElementById('import-options-modal');
+        const importOptionsText = document.getElementById('import-options-text');
+        const importMergeBtn = document.getElementById('import-merge-btn');
+        const importReplaceBtn = document.getElementById('import-replace-btn');
+        const importCancelBtn = document.getElementById('import-cancel-btn');
+        const exportOptionsModal = document.getElementById('export-options-modal'); 
+        const exportAnchorsOnlyBtn = document.getElementById('export-anchors-only-btn');
+        const exportPackageBtn = document.getElementById('export-package-btn'); 
+        const cancelExportOptionsBtn = document.getElementById('cancel-export-options-btn');
+        const anchorImportInput = document.getElementById('anchor-import-input');
+
+        let songs = [];
+        let nextSongId = 1;
+        let currentSong = null;
+        let activeTrackIdForAdding = null;
+        let currentlyPlayingTrackId = null;
+        let editingAnchorInfo = null;
+        let isSeeking = false;
+        let songToDelete = null;
+        let trackToDelete = null;
+        let importDataCache = null;
+        const trackColors = ['#3b82f6', '#10b981', '#f97316', '#8b5cf6', '#ec4899', '#ef4444', '#f59e0b'];
+
+        function updateTime() {
+            if (!isSeeking) {
+                const track = currentSong.audioTracks.find(t => t.id === currentlyPlayingTrackId);
+                if (!track) return;
+                if(track.type === 'youtube' && ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
+                    const currentTime = ytPlayer.getCurrentTime();
+                    seekBar.value = currentTime;
+                    currentTimeEl.textContent = formatTime(currentTime);
+                } else if (track.type === 'file') {
+                     const currentTime = audioPlayer.currentTime;
+                     seekBar.value = currentTime;
+                     currentTimeEl.textContent = formatTime(currentTime);
+                }
+            }
+        }
+        playerDomElements = {
+            playPauseBtn, seekBar, totalTimeEl, renderAllAnchors, updateTime, renderTrackList,
+        };
+        function showToast(message, duration = 2500) {
+            toast.textContent = message;
+            toast.style.opacity = 1;
+            toast.style.pointerEvents = 'auto';
+            setTimeout(() => {
+                toast.style.opacity = 0;
+                toast.style.pointerEvents = 'none';
+            }, duration);
+        }
+        function parseTimeToSeconds(timeStr) {
+            if (!timeStr) return null;
+            const parts = timeStr.split(':');
+            if (parts.length !== 2) return null;
+            const min = parseInt(parts[0], 10);
+            const sec = parseInt(parts[1], 10);
+            if (isNaN(min) || isNaN(sec)) return null;
+            return min * 60 + sec;
+        }
+
+        function getYoutubeVideoId(url) {
+             try {
+                if (!url) return null;
+                const urlObj = new URL(url);
+                // Standard youtube.com?v=...
+                if (urlObj.hostname.includes('youtube.com') && urlObj.searchParams.has('v')) {
+                    return urlObj.searchParams.get('v');
+                }
+                // Shortened youtu.be/...
+                if (urlObj.hostname === 'youtu.be') {
+                    return urlObj.pathname.slice(1);
+                }
+                return null;
+            } catch (e) { return null; }
+        }
+
+        function renderSongList() {
+            songList.innerHTML = '';
+            if (songs.length === 0) {
+                 songList.innerHTML = '<li class="text-center text-gray-500 p-8">まだ楽譜がありません。<br>下のボタンから新しい楽譜を追加、またはパッケージをインポートしてください。</li>';
+                 return;
+            }
+            songs.forEach(song => {
+                const li = document.createElement('li');
+                // Updated list item style
+                li.className = 'bg-white p-4 rounded-xl shadow-md hover:shadow-lg cursor-pointer transition-shadow duration-300';
+                li.innerHTML = `<div class="flex justify-between items-center">
+                                    <div class="flex items-center min-w-0 flex-grow">
+                                        <i class="fas fa-file-pdf text-blue-500 text-xl mr-4"></i>
+                                        <span class="font-semibold text-lg text-gray-700 truncate">${song.title}</span>
+                                    </div>
+                                    <button class="delete-song-btn text-gray-400 hover:text-red-500 p-2 -mr-2 flex-shrink-0 w-10 h-10 rounded-full hover:bg-red-50 transition-colors"><i class="fas fa-trash-alt"></i></button>
+                                </div>`;
+                li.addEventListener('click', (e) => {
+                    if (e.target.closest('.delete-song-btn')) return;
+                    showPracticeScreen(song);
+                });
+                li.querySelector('.delete-song-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    confirmDeleteSong(song);
+                });
+                songList.appendChild(li);
+            });
+        }
+        async function showPracticeScreen(song) {
+            currentSong = song;
+            activeTrackIdForAdding = null;
+            currentlyPlayingTrackId = null;
+            libraryScreen.classList.add('hidden');
+            practiceScreen.classList.remove('hidden');
+            practiceScreen.classList.add('flex');
+            songTitle.textContent = song.title;
+
+            const firstTrackId = song.audioTracks.length > 0 ? song.audioTracks[0].id : null;
+            setActiveTrackForAdding(firstTrackId);
+            loadTrackForPlayback(firstTrackId);
+            musicSheetContainer.innerHTML = '';
+            try {
+                const pdfData = await song.pdfFile.arrayBuffer();
+                if (!song.sheetMusicIdentifier) {
+                    song.sheetMusicIdentifier = await sha256(pdfData);
+                }
+                const pdf = await pdfjsLib.getDocument(pdfData).promise;
+                for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                    const page = await pdf.getPage(pageNum);
+                    const pageWrapper = document.createElement('div');
+                    pageWrapper.className = 'page-wrapper';
+                    pageWrapper.dataset.pageNumber = pageNum;
+                    const canvas = document.createElement('canvas');
+                    pageWrapper.appendChild(canvas);
+                    musicSheetContainer.appendChild(pageWrapper);
+                    const context = canvas.getContext('2d');
+                    const viewport = page.getViewport({ scale: 2.0 });
+                    canvas.height = viewport.height;
+                    canvas.width = viewport.width;
+                    await page.render({ canvasContext: context, viewport: viewport }).promise;
+                }
+            } catch (error) {
+                showToast('PDFの表示に失敗しました。');
+                console.error(error);
+            }
+            renderAllAnchors();
+        }
+        function showLibraryScreen() {
+            practiceScreen.classList.add('hidden');
+            libraryScreen.classList.remove('hidden');
+            currentSong = null;
+            activeTrackIdForAdding = null;
+            currentlyPlayingTrackId = null;
+            audioPlayer.pause();
+            if (ytPlayer && typeof ytPlayer.stopVideo === 'function') ytPlayer.stopVideo();
+            renderSongList();
+        }
+        function renderTrackList() {
+            trackList.innerHTML = '';
+            if (!currentSong || currentSong.audioTracks.length === 0) {
+                trackList.innerHTML = '<li class="text-center text-sm text-gray-500 p-2">トラックがありません</li>';
+                return;
+            }
+            currentSong.audioTracks.forEach((track) => {
+                const li = document.createElement('li');
+                const isPlaying = track.id === currentlyPlayingTrackId;
+                const isActive = track.id === activeTrackIdForAdding;
+                let isPlayerPlaying = false;
+                if (isPlaying) {
+                    if (track.type === 'file') isPlayerPlaying = !audioPlayer.paused;
+                    else if (track.type === 'youtube' && ytPlayer && typeof ytPlayer.getPlayerState === 'function') isPlayerPlaying = ytPlayer.getPlayerState() === YT.PlayerState.PLAYING;
+                }
+                li.className = `flex items-center justify-between p-2 rounded-md ${isActive ? 'bg-blue-100 ring-2 ring-blue-300' : 'hover:bg-gray-100'}`;
+                li.innerHTML = `
+                    <div class="flex items-center min-w-0 flex-grow cursor-pointer" title="${track.name}">
+                        <i class="mr-2 ${track.type === 'file' ? 'fas fa-music text-blue-500' : 'fab fa-youtube text-red-500'}"></i>
+                        <span class="truncate ${isActive ? 'font-bold text-blue-700' : 'text-gray-700'}">${track.name}</span>
+                    </div>
+                    <div class="flex items-center flex-shrink-0">
+                        ${ isPlayerPlaying ? '<i class="fas fa-volume-high text-blue-700 animate-pulse"></i>' : ''}
+                        ${ isActive ? '<i class="fas fa-pen ml-2 text-blue-600" title="アンカー追加対象"></i>' : ''}
+                        <button class="delete-track-btn text-gray-400 hover:text-red-500 p-2 ml-1 rounded-full w-8 h-8 flex items-center justify-center hover:bg-red-50 transition-colors"><i class="fas fa-trash-alt"></i></button>
+                    </div>`;
+                li.querySelector('.flex-grow').addEventListener('click', () => {
+                    setActiveTrackForAdding(track.id);
+                    playTrackAtTime(track, 0);
+                });
+                li.querySelector('.delete-track-btn').addEventListener('click', () => { confirmDeleteTrack(track); });
+                trackList.appendChild(li);
+            });
+        }
+        function setActiveTrackForAdding(trackId) {
+            activeTrackIdForAdding = trackId;
+            const track = currentSong ? currentSong.audioTracks.find(t => t.id === trackId) : null;
+            activeTrackNameEl.textContent = track ? track.name : 'なし';
+            renderTrackList();
+        }
+
+        function resetPlayers() {
+            audioPlayer.pause();
+            audioPlayer.removeAttribute('src');
+            ytPlayerContainer.classList.add('hidden');
+            if (ytPlayer && typeof ytPlayer.stopVideo === 'function') ytPlayer.stopVideo();
+            currentlyPlayingTrackId = null;
+            playPauseBtn.innerHTML = '<i class="fas fa-play"></i>';
+            playPauseBtn.disabled = true;
+            seekBar.disabled = true;
+            currentTimeEl.textContent = "00:00";
+            totalTimeEl.textContent = "00:00";
+            seekBar.value = 0;
+            renderTrackList();
+        }
+        function loadTrackForPlayback(trackId) {
+            clearInterval(timeUpdater);
+            currentlyPlayingTrackId = trackId;
+            const track = currentSong ? currentSong.audioTracks.find(t => t.id === trackId) : null;
+            currentTimeEl.textContent = "00:00";
+            totalTimeEl.textContent = "00:00";
+            seekBar.value = 0;
+            if (track) {
+                playPauseBtn.disabled = true;
+                seekBar.disabled = true;
+                if (track.type === 'file') {
+                    ytPlayerContainer.classList.add('hidden');
+                    if(isYtPlayerReady && typeof ytPlayer.stopVideo === 'function') ytPlayer.stopVideo();
+                    audioPlayer.src = URL.createObjectURL(track.source);
+                    audioPlayer.load();
+                } else if (track.type === 'youtube') {
+                    audioPlayer.pause();
+                    audioPlayer.removeAttribute('src');
+                    ytPlayerContainer.classList.remove('hidden');
+                    if (isYtPlayerReady && typeof ytPlayer.cueVideoById === 'function') ytPlayer.cueVideoById(track.source);
+                }
+            } else { resetPlayers(); }
+            renderTrackList();
+        }
+        function renderAllAnchors() {
+            document.querySelectorAll('.anchor').forEach(el => el.remove());
+            if (!currentSong) return;
+            currentSong.audioTracks.forEach((track, index) => {
+                track.anchors.forEach(anchor => {
+                    const pageWrapper = document.querySelector(`.page-wrapper[data-page-number="${anchor.page}"]`);
+                    if (pageWrapper) {
+                        const anchorEl = document.createElement('div');
+                        anchorEl.className = 'anchor';
+                        anchorEl.dataset.anchorId = anchor.id; 
+                        anchorEl.style.backgroundColor = trackColors[index % trackColors.length];
+                        anchorEl.innerHTML = `<i class="fas ${track.type === 'file' ? 'fa-music' : 'fa-play text-xs'}"></i>`;
+                        anchorEl.style.left = anchor.x;
+                        anchorEl.style.top = anchor.y;
+                        anchorEl.addEventListener('click', (e) => { e.stopPropagation(); playTrackAtTime(track, anchor.time); });
+                        anchorEl.addEventListener('contextmenu', (e) => { e.preventDefault(); openEditModal(anchor); });
+                        anchorEl.addEventListener('mouseover', (e) => {
+                            let tooltipText = `[${track.name}] ${formatTime(anchor.time)}`;
+                            if (anchor.comment) tooltipText += ` - ${anchor.comment}`;
+                            anchorTooltip.textContent = tooltipText;
+                            anchorTooltip.classList.remove('hidden');
+                            const rect = e.target.getBoundingClientRect();
+                            anchorTooltip.style.left = `${rect.left + rect.width / 2}px`;
+                            anchorTooltip.style.top = `${rect.top}px`;
+                        });
+                        anchorEl.addEventListener('mouseout', () => { anchorTooltip.classList.add('hidden'); });
+                        pageWrapper.appendChild(anchorEl);
+                    }
+                });
+            });
+        }
+
+        function playTrackAtTime(track, time) {
+            if (track.id !== currentlyPlayingTrackId) {
+                if (track.type === 'youtube') seekOnReady = { time: time };
+                loadTrackForPlayback(track.id);
+                if (track.type === 'file') {
+                    audioPlayer.addEventListener('loadedmetadata', () => {
+                        audioPlayer.currentTime = time;
+                        audioPlayer.play();
+                    }, { once: true });
+                }
+            } else {
+                if (track.type === 'file') {
+                    audioPlayer.currentTime = time;
+                    audioPlayer.play();
+                } else if (track.type === 'youtube' && isYtPlayerReady) {
+                    ytPlayer.seekTo(time, true);
+                    ytPlayer.playVideo();
+                }
+            }
+        }
+        function openModalForNew(initialTime = 0) {
+            modalTitle.textContent = "アンカーを新規作成";
+            deleteAnchorBtn.classList.add('hidden');
+            timeInput.value = formatTime(initialTime);
+            commentInput.value = '';
+            anchorModal.classList.remove('hidden');
+            timeInput.focus();
+        }
+        function openEditModal(anchor) {
+            const track = currentSong.audioTracks.find(t => t.anchors.some(a => a.id === anchor.id));
+            editingAnchorInfo = { trackId: track.id, anchorId: anchor.id };
+            modalTitle.textContent = "アンカーを編集";
+            deleteAnchorBtn.classList.remove('hidden');
+            timeInput.value = formatTime(anchor.time);
+            commentInput.value = anchor.comment || '';
+            anchorModal.classList.remove('hidden');
+            timeInput.focus();
+        }
+        function confirmDeleteSong(song) {
+            songToDelete = song;
+            deleteConfirmText.innerHTML = `「<span class="font-bold">${song.title}</span>」を本当に削除しますか？<br>この操作は取り消せません。`;
+            deleteModal.classList.remove('hidden');
+        }
+
+        function confirmDeleteTrack(track) {
+            trackToDelete = track;
+            deleteTrackConfirmText.innerHTML = `トラック「<span class="font-bold">${track.name}</span>」を本当に削除しますか？<br>この操作は取り消せません。`;
+            deleteTrackModal.classList.remove('hidden');
+        }
+        backToLibraryBtn.addEventListener('click', showLibraryScreen);
+
+        pdfUploadInput.addEventListener('change', async (event) => {
+            const pdfFile = event.target.files[0];
+            if (pdfFile) {
+                const newSong = { id: nextSongId++, title: pdfFile.name.replace(/\.pdf$/i, ''), pdfFile: pdfFile, audioTracks: [], sheetMusicIdentifier: null };
+                songs.push(newSong);
+                renderSongList();
+                showToast(`楽譜「${newSong.title}」を追加しました。`, 4000);
+                showPracticeScreen(newSong);
+            }
+            event.target.value = null;
+        });
+        audioUploadInput.addEventListener('change', async (event) => {
+            const audioFile = event.target.files[0];
+            if (audioFile && currentSong) {
+                const buffer = await audioFile.arrayBuffer();
+                const hash = await sha256(buffer);
+                const newTrack = { id: Date.now(), name: audioFile.name.replace(/\.(wav|mp3|mpeg)$/i, ''), type: 'file', source: audioFile, identifier: hash, anchors: [] };
+                currentSong.audioTracks.push(newTrack);
+                setActiveTrackForAdding(newTrack.id);
+                playTrackAtTime(newTrack, 0);
+            }
+            event.target.value = null;
+            addTrackModal.classList.add('hidden');
+        });
+
+        addTrackBtn.addEventListener('click', () => { addTrackModal.classList.remove('hidden'); });
+        cancelAddTrackBtn.addEventListener('click', () => addTrackModal.classList.add('hidden'));
+        addYoutubeTrackBtn.addEventListener('click', () => {
+            const videoId = getYoutubeVideoId(youtubeUrlInputModal.value);
+            if (videoId && currentSong) {
+                const newTrack = { id: Date.now(), name: `YouTube: ${videoId}`, type: 'youtube', source: videoId, identifier: videoId, anchors: [] };
+                currentSong.audioTracks.push(newTrack);
+                setActiveTrackForAdding(newTrack.id);
+                playTrackAtTime(newTrack, 0);
+                youtubeUrlInputModal.value = '';
+                addTrackModal.classList.add('hidden');
+            } else { showToast('有効なYouTube URLを入力してください。'); }
+        });
+        musicSheetContainer.addEventListener('click', (event) => {
+            if (document.querySelector('.modal-overlay:not(.hidden)')) return;
+            if (!currentSong || !activeTrackIdForAdding || event.target.closest('.anchor')) {
+                if(!activeTrackIdForAdding) showToast("先にアンカーを追加する音声トラックを選択してください。");
+                return;
+            }
+            const pageWrapper = event.target.closest('.page-wrapper');
+            if (!pageWrapper) return;
+            const rect = pageWrapper.getBoundingClientRect();
+            editingAnchorInfo = {
+                isNew: true,
+                page: pageWrapper.dataset.pageNumber,
+                x: `${((event.clientX - rect.left) / rect.width) * 100}%`,
+                y: `${((event.clientY - rect.top) / rect.height) * 100}%`
+            };
+            let currentTime = 0;
+            const activeTrack = currentSong.audioTracks.find(t => t.id === currentlyPlayingTrackId);
+            if (activeTrack) {
+                if (activeTrack.type === 'file') currentTime = audioPlayer.currentTime;
+                else if (activeTrack.type === 'youtube' && ytPlayer && typeof ytPlayer.getCurrentTime === 'function') currentTime = ytPlayer.getCurrentTime();
+            }
+            openModalForNew(currentTime);
+        });
+        playPauseBtn.addEventListener('click', () => {
+            const track = currentSong.audioTracks.find(t => t.id === currentlyPlayingTrackId);
+            if (!track) return;
+            if (track.type === 'file') {
+                if (audioPlayer.paused) audioPlayer.play(); else audioPlayer.pause();
+            } else if (track.type === 'youtube' && isYtPlayerReady) {
+                const state = ytPlayer.getPlayerState();
+                if (state !== YT.PlayerState.PLAYING) ytPlayer.playVideo();
+                else ytPlayer.pauseVideo();
+            }
+        });
+
+        audioPlayer.addEventListener('play', () => { playPauseBtn.innerHTML = '<i class="fas fa-pause"></i>'; renderTrackList(); });
+        audioPlayer.addEventListener('pause', () => { playPauseBtn.innerHTML = '<i class="fas fa-play"></i>'; renderTrackList(); });
+        audioPlayer.addEventListener('ended', () => { playPauseBtn.innerHTML = '<i class="fas fa-play"></i>'; renderTrackList(); });
+        audioPlayer.addEventListener('loadedmetadata', () => {
+            totalTimeEl.textContent = formatTime(audioPlayer.duration);
+            seekBar.max = audioPlayer.duration;
+            playPauseBtn.disabled = false;
+            seekBar.disabled = false;
+        });
+        audioPlayer.addEventListener('timeupdate', updateTime);
+
+        const startSeek = () => { isSeeking = true; };
+        const endSeek = () => {
+            if (isSeeking) {
+                const track = currentSong.audioTracks.find(t => t.id === currentlyPlayingTrackId);
+                if (track.type === 'file') audioPlayer.currentTime = seekBar.value;
+                else if (track.type === 'youtube' && isYtPlayerReady) ytPlayer.seekTo(seekBar.value, true);
+                isSeeking = false;
+            }
+        };
+        const seeking = () => { if (isSeeking) currentTimeEl.textContent = formatTime(seekBar.value); };
+        seekBar.addEventListener('input', seeking);
+        seekBar.addEventListener('change', endSeek);
+        seekBar.addEventListener('mousedown', startSeek);
+        seekBar.addEventListener('touchstart', startSeek);
+        seekBar.addEventListener('mouseup', endSeek);
+        seekBar.addEventListener('touchend', endSeek);
+        saveAnchorBtn.addEventListener('click', () => {
+            const timeInSeconds = parseTimeToSeconds(timeInput.value);
+            const comment = commentInput.value;
+            if (timeInSeconds === null) { showToast("無効な時間です。"); return; }
+            if (editingAnchorInfo && editingAnchorInfo.anchorId) {
+                for (const track of currentSong.audioTracks) {
+                    const anchor = track.anchors.find(a => a.id === editingAnchorInfo.anchorId);
+                    if (anchor) {
+                        anchor.time = timeInSeconds;
+                        anchor.comment = comment;
+                        showToast("アンカーを更新しました。");
+                        break;
+                    }
+                }
+            } else if (editingAnchorInfo && editingAnchorInfo.isNew) {
+                const track = currentSong.audioTracks.find(t => t.id === activeTrackIdForAdding);
+                if (track) {
+                     const newAnchor = { id: Date.now(), time: timeInSeconds, comment: comment, page: editingAnchorInfo.page, x: editingAnchorInfo.x, y: editingAnchorInfo.y };
+                     track.anchors.push(newAnchor);
+                     showToast(`アンカーを追加しました。`);
+                }
+            }
+            renderAllAnchors();
+            anchorModal.classList.add('hidden');
+            editingAnchorInfo = null;
+        });
+        deleteAnchorBtn.addEventListener('click', () => {
+            if (editingAnchorInfo && editingAnchorInfo.anchorId) {
+                for (const track of currentSong.audioTracks) {
+                    const initialLength = track.anchors.length;
+                    track.anchors = track.anchors.filter(a => a.id !== editingAnchorInfo.anchorId);
+                    if (track.anchors.length < initialLength) {
+                        showToast("アンカーを削除しました。");
+                        break;
+                    }
+                }
+                renderAllAnchors();
+            }
+            anchorModal.classList.add('hidden');
+            editingAnchorInfo = null;
+        });
+        cancelAnchorBtn.addEventListener('click', () => {
+            anchorModal.classList.add('hidden');
+            editingAnchorInfo = null;
+        });
+
+        function renderAnchorList() {
+            anchorListItems.innerHTML = '';
+            if (!currentSong) return;
+            const allAnchors = currentSong.audioTracks.flatMap(track => track.anchors.map(anchor => ({ ...anchor, trackName: track.name, trackType: track.type })));
+            if (allAnchors.length === 0) {
+                anchorListItems.innerHTML = '<li class="text-center text-sm text-gray-500 p-2">アンカーがありません</li>';
+                return;
+            }
+            const sortedAnchors = allAnchors.sort((a, b) => a.time - b.time);
+            sortedAnchors.forEach(anchor => {
+                const li = document.createElement('li');
+                const track = currentSong.audioTracks.find(t => t.anchors.some(a => a.id === anchor.id));
+                const trackIndex = currentSong.audioTracks.indexOf(track);
+                li.className = 'flex justify-between items-center p-2 rounded-md hover:bg-gray-100 cursor-pointer';
+                li.innerHTML = `
+                    <div class="flex items-center min-w-0">
+                        <div class="w-4 h-4 rounded-full mr-3 flex-shrink-0" style="background-color: ${trackColors[trackIndex % trackColors.length]}"></div>
+                        <div class="font-mono text-blue-600 font-bold">${formatTime(anchor.time)}</div>
+                        <div class="truncate ml-4 flex-grow text-gray-700">${anchor.comment || 'コメントなし'}</div>
+                    </div>
+                    <button class="text-gray-400 hover:text-blue-600 edit-anchor-from-list-btn w-8 h-8 rounded-full hover:bg-blue-50 transition-colors"><i class="fas fa-pen"></i></button>`;
+                li.addEventListener('click', (e) => {
+                    if (e.target.closest('.edit-anchor-from-list-btn')) return;
+                    const targetAnchorEl = document.querySelector(`.anchor[data-anchor-id="${anchor.id}"]`);
+                    if (targetAnchorEl) {
+                        const scroller = document.getElementById('sheet-music-scroller');
+                        if (scroller) {
+                            targetAnchorEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
+                    }
+                    playTrackAtTime(track, anchor.time);
+                    anchorListModal.classList.add('hidden');
+                });
+                li.querySelector('.edit-anchor-from-list-btn').addEventListener('click', (e) => { e.stopPropagation(); openEditModal(anchor); });
+                anchorListItems.appendChild(li);
+            });
+        }
+        showAnchorsBtn.addEventListener('click', () => { renderAnchorList(); anchorListModal.classList.remove('hidden'); });
+        closeAnchorListBtn.addEventListener('click', () => { anchorListModal.classList.add('hidden'); });
+        confirmDeleteBtn.addEventListener('click', () => {
+            if (songToDelete) {
+                songs = songs.filter(s => s.id !== songToDelete.id);
+                renderSongList();
+                showToast(`「${songToDelete.title}」を削除しました。`);
+                songToDelete = null;
+            }
+            deleteModal.classList.add('hidden');
+        });
+        cancelDeleteBtn.addEventListener('click', () => { songToDelete = null; deleteModal.classList.add('hidden'); });
+        confirmDeleteTrackBtn.addEventListener('click', () => {
+            if (!trackToDelete || !currentSong) return;
+            const deletedTrackId = trackToDelete.id;
+            const deletedTrackName = trackToDelete.name;
+            currentSong.audioTracks = currentSong.audioTracks.filter(t => t.id !== deletedTrackId);
+            if (currentlyPlayingTrackId === deletedTrackId) {
+                resetPlayers();
+                if (currentSong.audioTracks.length > 0) loadTrackForPlayback(currentSong.audioTracks[0].id);
+            }
+            if (activeTrackIdForAdding === deletedTrackId) {
+                const newActiveId = currentlyPlayingTrackId || (currentSong.audioTracks.length > 0 ? currentSong.audioTracks[0].id : null);
+                setActiveTrackForAdding(newActiveId);
+            }
+            renderTrackList();
+            renderAllAnchors();
+            showToast(`トラック「${deletedTrackName}」を削除しました。`);
+            trackToDelete = null;
+            deleteTrackModal.classList.add('hidden');
+        });
+        cancelDeleteTrackBtn.addEventListener('click', () => { trackToDelete = null; deleteTrackModal.classList.add('hidden'); });
+
+        exportOptionsBtn.addEventListener('click', () => {
+            if (!currentSong) {
+                showToast("エクスポートする曲が選択されていません。");
+                return;
+            }
+            exportOptionsModal.classList.remove('hidden');
+        });
+        exportAnchorsOnlyBtn.addEventListener('click', () => {
+            if (!currentSong || !currentSong.sheetMusicIdentifier) {
+                showToast("エクスポートするデータがありません。");
+                return;
+            }
+            const exportObject = {
+                fileFormatVersion: "1.0",
+                songTitle: currentSong.title,
+                sheetMusic: {
+                    identifier: currentSong.sheetMusicIdentifier,
+                    fileName: currentSong.pdfFile.name,
+                },
+                audioTracks: currentSong.audioTracks.map(track => ({
+                    type: track.type,
+                    identifier: track.identifier,
+                    name: track.name,
+                    anchors: track.anchors.map(({id, ...rest}) => rest)
+                }))
+            };
+            const dataStr = JSON.stringify(exportObject, null, 2);
+            const blob = new Blob([dataStr], {type: "application/json"});
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `${currentSong.title}.music-anchor.json`;
+            a.click();
+            URL.revokeObjectURL(a.href);
+            showToast("アンカー情報をエクスポートしました。");
+            exportOptionsModal.classList.add('hidden');
+        });
+        exportPackageBtn.addEventListener('click', async () => {
+            if (!currentSong) return showToast("エクスポートする曲が選択されていません。");
+            const pdfBase64 = currentSong.pdfFile ? await fileToBase64(currentSong.pdfFile) : null;
+            const audioTracksData = [];
+            for (const track of currentSong.audioTracks) {
+                if (track.type === 'file') {
+                    const audioBase64 = await fileToBase64(track.source);
+                    audioTracksData.push({
+                        type: track.type, identifier: track.identifier, name: track.name,
+                        mimeType: track.source.type, data: audioBase64, anchors: track.anchors.map(({id, ...rest}) => rest)
+                    });
+                } else if (track.type === 'youtube') {
+                    audioTracksData.push({
+                        type: track.type, identifier: track.identifier, name: track.name,
+                        source: track.source, anchors: track.anchors.map(({id, ...rest}) => rest)
+                    });
+                }
+            }
+            const packageObject = {
+                fileFormatVersion: "2.0", songTitle: currentSong.title,
+                sheetMusic: { identifier: currentSong.sheetMusicIdentifier, fileName: currentSong.pdfFile.name, mimeType: currentSong.pdfFile.type, data: pdfBase64 },
+                audioTracks: audioTracksData
+            };
+            const dataStr = JSON.stringify(packageObject); // No pretty print for smaller file size
+            const blob = new Blob([dataStr], {type: "application/json"});
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `${currentSong.title}.masj`;
+            a.click();
+            URL.revokeObjectURL(a.href);
+            showToast("パッケージをエクスポートしました。");
+            exportOptionsModal.classList.add('hidden');
+        });
+        cancelExportOptionsBtn.addEventListener('click', () => { exportOptionsModal.classList.add('hidden'); });
+
+        packageImportInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            try {
+                const packageData = JSON.parse(await file.text());
+                if (packageData.fileFormatVersion !== "2.0") return showToast("エラー: サポートされていないパッケージ形式です。");
+
+                const restoredPdfFile = base64ToFile(packageData.sheetMusic.data, packageData.sheetMusic.fileName, packageData.sheetMusic.mimeType);
+                const restoredAudioTracks = [];
+                for (const trackData of packageData.audioTracks) {
+                    let source, identifier;
+                    if (trackData.type === 'file') {
+                        source = base64ToFile(trackData.data, trackData.name, trackData.mimeType);
+                        identifier = await sha256(await source.arrayBuffer());
+                    } else { // youtube
+                        source = trackData.source;
+                        identifier = trackData.identifier;
+                    }
+                    restoredAudioTracks.push({
+                        id: Date.now() + Math.random(), name: trackData.name, type: trackData.type, source, identifier,
+                        anchors: trackData.anchors.map(a => ({...a, id: Date.now() + Math.random()}))
+                    });
+                }
+                const newSong = {
+                    id: nextSongId++, title: packageData.songTitle, pdfFile: restoredPdfFile,
+                    audioTracks: restoredAudioTracks, sheetMusicIdentifier: packageData.sheetMusic.identifier
+                };
+                songs.push(newSong);
+                renderSongList();
+                showToast(`パッケージ「${newSong.title}」をインポートしました。`);
+                showPracticeScreen(newSong);
+            } catch (err) {
+                showToast("エラー: 無効なパッケージファイルです。");
+                console.error("Package import error:", err);
+            } finally { e.target.value = null; }
+        });
+
+        importAnchorsBtn.addEventListener('click', () => {
+            if (!currentSong) return showToast("アンカーをインポートする曲を選択してください。");
+            anchorImportInput.click();
+        });
+
+        anchorImportInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                try {
+                    const data = JSON.parse(event.target.result);
+                    if (!currentSong) return showToast("エラー: 現在開いている楽譜がありません。");
+                    if (data.sheetMusic.identifier !== currentSong.sheetMusicIdentifier) return showToast("エラー: このアンカーファイルは現在の楽譜と一致しません。");
+
+                    const matchedTracks = data.audioTracks.map(importTrack => {
+                        const currentTrack = currentSong.audioTracks.find(t => t.identifier === importTrack.identifier);
+                        return currentTrack ? { importTrack, currentTrack } : null;
+                    }).filter(Boolean);
+
+                    if (matchedTracks.length === 0) return showToast("一致する音源トラックが見つかりませんでした。");
+                    importDataCache = matchedTracks;
+                    const unmatchedCount = data.audioTracks.length - matchedTracks.length;
+                    let message = `一致した ${matchedTracks.length}件のトラックにアンカーを取り込みます。`;
+                    if (unmatchedCount > 0) message += `\n(${unmatchedCount}件のトラックはスキップされます。)`
+                    importOptionsText.textContent = message;
+                    importOptionsModal.classList.remove('hidden');
+                } catch (err) {
+                    showToast("エラー: 無効なファイル形式です。");
+                    console.error("Anchor import error:", err);
+                } finally { e.target.value = null; }
+            };
+            reader.readAsText(file);
+        });
+
+        importMergeBtn.addEventListener('click', () => {
+            importDataCache.forEach(({ importTrack, currentTrack }) => {
+                const newAnchors = importTrack.anchors.map(a => ({...a, id: Date.now() + Math.random()}));
+                currentTrack.anchors.push(...newAnchors);
+            });
+            showToast("アンカーをマージしました。");
+            finishImport();
+        });
+        importReplaceBtn.addEventListener('click', () => {
+            importDataCache.forEach(({ importTrack, currentTrack }) => {
+                currentTrack.anchors = importTrack.anchors.map(a => ({...a, id: Date.now() + Math.random()}));
+            });
+            showToast("アンカーを置き換えました。");
+            finishImport();
+        });
+        importCancelBtn.addEventListener('click', () => { finishImport(false); });
+
+        function finishImport(showSuccess = true) {
+            if (showSuccess) renderAllAnchors();
+            importDataCache = null;
+            importOptionsModal.classList.add('hidden');
+        }
+
+        renderSongList();
+    });
+    </script>
+</body>
+</html>
